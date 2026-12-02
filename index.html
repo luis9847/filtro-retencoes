@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Filtro de retenções</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de escritório, direta e precisa, sem enfeite
+   IDEA: um instrumento de conferência — a nota entra, passa pela régua, sai separada
+   PICTURE: a área de soltar o lote é o próprio objeto central; depois, os números e a tabela
+   COLOUR and TYPE: alumínio, preto, ponteiro laranja #ff4f00; Geist
+   LAYOUT: coluna única até 1240px; KPIs em faixa; tabelas roláveis */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5b5f66,#9ea3aa);--line:light-dark(#cfd1d5,#2e3136);--acc:#ff4f00;--ok:light-dark(#1d7a3e,#5fcf86);--warn:light-dark(#b23a00,#ff8a4c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:700;text-wrap:balance;letter-spacing:-.02em}
+h2{font-size:22px;margin:36px 0 12px;font-weight:700}
+.sub{color:var(--mute);margin:0 0 24px;max-width:70ch}
+.drop{display:grid;place-items:center;text-align:center;gap:10px;min-height:240px;border:2px dashed var(--line);border-radius:14px;background:var(--panel);padding:28px;cursor:pointer;transition:border-color .2s,background .2s;position:relative}
+.drop:hover,.drop.on{border-color:var(--acc)}
+.drop:focus-within{outline:3px solid var(--acc);outline-offset:3px}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop b{font-size:22px}
+.drop small{color:var(--mute);font-size:14px}
+.scale{width:min(420px,80%);height:14px;background:repeating-linear-gradient(90deg,var(--line) 0 2px,transparent 2px 12px);border-bottom:2px solid var(--ink);position:relative}
+.scale i{position:absolute;left:0;bottom:-2px;height:22px;width:3px;background:var(--acc);transition:left .3s}
+#msg{margin:14px 0 0;color:var(--mute);min-height:1.5em}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:24px}
+.kpi{background:var(--panel);padding:16px 18px}
+.kpi span{display:block;color:var(--mute);font-size:14px}
+.kpi strong{font:500 clamp(28px,4vw,40px)/1.1 'Geist Mono',monospace}
+.kpi.hot strong{color:var(--acc)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button{font:500 16px Geist,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+button.sec{background:transparent;color:var(--ink)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[disabled]{opacity:.45;cursor:default}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--mute);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.n{text-align:right;white-space:nowrap;font-family:'Geist Mono',monospace;font-size:13px}
+.st{font-weight:700;white-space:nowrap}.st.ok{color:var(--ok)}.st.v{color:var(--warn)}
+td ul{margin:4px 0 0;padding-left:18px;color:var(--warn)}
+.empty{padding:18px;color:var(--mute)}
+details{margin-top:36px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+summary{cursor:pointer;font-weight:500}
+details li{margin:6px 0}
+.foot{color:var(--mute);font-size:14px;margin-top:28px}
+[hidden]{display:none!important}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Filtro de retenções</h1>
+  <p class="sub">Solte o lote de XMLs baixado da Jettax. O robô separa as NFS-e de serviços tomados com PIS/COFINS/CSLL, IRRF ou INSS retidos, confere os valores e prepara os arquivos para importar na Domínio.</p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="inp" multiple accept=".zip,.xml">
+    <b>Arraste aqui o .zip ou os XMLs</b>
+    <div class="scale"><i id="ptr"></i></div>
+    <small>Aceita o .zip da Jettax (vários clientes de uma vez) ou XMLs soltos · os arquivos são lidos só no seu navegador</small>
+  </label>
+  <p id="msg" aria-live="polite"></p>
+
+  <section id="res" hidden>
+    <div class="kpis">
+      <div class="kpi"><span>XMLs lidos</span><strong id="k1">0</strong></div>
+      <div class="kpi"><span>Notas tomadas</span><strong id="k2">0</strong></div>
+      <div class="kpi hot"><span>Com retenção</span><strong id="k3">0</strong></div>
+      <div class="kpi"><span>A verificar</span><strong id="k4">0</strong></div>
+    </div>
+    <div class="acts">
+      <button id="bZip">Baixar XMLs com retenção (.zip)</button>
+      <button id="bDir" hidden>Salvar na pasta</button>
+      <button id="bXls" class="sec">Baixar conferência (.xlsx)</button>
+      <button id="bClr" class="sec">Novo lote</button>
+    </div>
+    <p id="dirinfo" class="foot" hidden>Pasta escolhida: <b id="dirnome"></b> · <a href="#" id="dirtroca">trocar pasta</a></p>
+    <p id="dlmsg" class="foot" hidden></p>
+
+    <h2>Notas com retenção</h2>
+    <div class="scroll" id="tRet"></div>
+
+    <h2>Tomadas sem retenção para conferir</h2>
+    <p class="sub" style="margin-bottom:12px">Prestador fora do Simples e valor acima do limite de dispensa. Muitas vezes o serviço não está sujeito à retenção (publicidade, por exemplo), mas vale olhar.</p>
+    <div class="scroll" id="tConf"></div>
+
+    <div id="bErr" hidden>
+      <h2>Arquivos não lidos</h2>
+      <div class="scroll" id="tErr"></div>
+    </div>
+  </section>
+
+  <details>
+    <summary>O que o robô confere</summary>
+    <ul>
+      <li><b>Separação:</b> considera tomadas as notas da pasta <i>recebidas</i> do lote da Jettax (ou, em XMLs soltos, aquelas em que o cliente é o tomador). Notas emitidas pelo cliente ficam de fora.</li>
+      <li><b>Com retenção:</b> nota com PIS/COFINS/CSLL retidos (campo <i>tpRetPisCofins</i> e valor em <i>vRetCSLL</i>, conforme a NT 007/2026), IRRF retido ou INSS retido. ISS retido sozinho não entra.</li>
+      <li><b>PIS/COFINS/CSLL:</b> confere o valor retido com a alíquota do código de retenção (4,65% quando os três são retidos) e mostra a divisão 0,65% / 3% / 1%.</li>
+      <li><b>IRRF:</b> confere se bate com 1,5% ou 1% do valor do serviço.</li>
+      <li><b>INSS:</b> confere com 11% (ou 3,5%). Diferença pode ser dedução de material ou equipamento.</li>
+      <li><b>Simples Nacional/MEI:</b> avisa quando há retenção de PIS/COFINS/CSLL ou IRRF de prestador optante.</li>
+      <li><b>Dispensa:</b> avisa retenções de até R$ 10,00, que normalmente ficam dispensadas.</li>
+      <li><b>Fechamento:</b> confere se o total de retenções da nota fecha com a soma dos tributos.</li>
+    </ul>
+    <p>Lê NFS-e no Padrão Nacional. XMLs em outro layout aparecem em “Arquivos não lidos”.</p>
+  </details>
+  <p class="foot">Projeto 2clicks · robô de retenções · versão 1 (dezembro/2026)</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// Núcleo do filtro de retenções — NFS-e Padrão Nacional (sem dependências; roda no navegador e no node)
+const Core = (() => {
+  const num = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+  const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+  const clean = s => (s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/\s+/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').trim();
+  function get(block, tag) {
+    if (!block) return '';
+    const m = block.match(new RegExp('<(?:\\w+:)?' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?' + tag + '>'));
+    return m ? m[1] : '';
+  }
+  const doc = b => clean(get(b, 'CNPJ') || get(b, 'CPF'));
+
+  // Códigos tpRetPisCofins (NT SE/CGNFS-e 007/2026) e alíquota agregada esperada
+  const COD = {
+    '0': ['PIS/COFINS/CSLL não retidos', 0],
+    '1': ['PIS/COFINS retidos (código antigo)', null],
+    '2': ['PIS/COFINS não retidos (código antigo)', 0],
+    '3': ['PIS/COFINS/CSLL retidos', 4.65],
+    '4': ['PIS/COFINS retidos, CSLL não', 3.65],
+    '5': ['Retenção parcial (código 5)', null],
+    '6': ['Retenção parcial (código 6)', null],
+    '7': ['COFINS/CSLL retidos, PIS não', 4.00],
+    '8': ['Só CSLL retida', 1.00],
+    '9': ['PIS/CSLL retidos, COFINS não', 1.65]
+  };
+  const REG = { '1': 'Não optante', '2': 'MEI', '3': 'Simples (ME/EPP)' };
+
+  function parse(text, path) {
+    const s = text.replace(/<Signature[\s\S]*?<\/Signature>/g, '');
+    if (!/sped\.fazenda\.gov\.br\/nfse/.test(s) || !/<(?:\w+:)?infNFSe/.test(s))
+      return { path, erro: 'Layout não reconhecido (não é NFS-e Padrão Nacional)' };
+    const parts = s.split(/<(?:\w+:)?DPS[\s>]/);
+    const head = parts[0], dps = parts.slice(1).join('<DPS ');
+    const vHead = get(head, 'valores'), emit = get(head, 'emit');
+    const prest = get(dps, 'prest'), toma = get(dps, 'toma'), trib = get(dps, 'trib');
+    const fed = get(trib, 'tribFed'), pc = get(fed, 'piscofins');
+    const idm = head.match(/<(?:\w+:)?infNFSe[^>]*Id="([^"]+)"/);
+    return {
+      path,
+      chave: idm ? idm[1].replace(/^NFS/, '') : '',
+      numero: clean(get(head, 'nNFSe')),
+      cStat: clean(get(head, 'cStat')),
+      emitDoc: doc(emit) || doc(prest),
+      prestador: clean(get(emit, 'xNome')),
+      tomaDoc: doc(toma),
+      tomador: clean(get(toma, 'xNome')),
+      compet: clean(get(dps, 'dCompet')),
+      regime: clean(get(get(prest, 'regTrib'), 'opSimpNac')),
+      cTrib: clean(get(dps, 'cTribNac')),
+      servico: clean(get(head, 'xTribNac')).slice(0, 120),
+      vServ: num(get(get(dps, 'vServPrest'), 'vServ')),
+      vBC: num(get(pc, 'vBCPisCofins')),
+      tpRetISS: clean(get(get(trib, 'tribMun'), 'tpRetISSQN')),
+      vISS: num(get(vHead, 'vISSQN')),
+      tpRetPC: clean(get(pc, 'tpRetPisCofins')),
+      vPis: num(get(pc, 'vPis')), vCofins: num(get(pc, 'vCofins')),
+      vRetCSLL: num(get(fed, 'vRetCSLL')),
+      irrf: num(get(fed, 'vRetIRRF')),
+      inss: num(get(fed, 'vRetCP')),
+      vTotalRet: num(get(vHead, 'vTotalRet')),
+      temTotalRet: /vTotalRet/.test(vHead),
+      vLiq: num(get(vHead, 'vLiq'))
+    };
+  }
+
+  const near = (a, b) => Math.abs(a - b) <= 0.02;
+  const brl = n => 'R$ ' + n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+  function avaliar(n) {
+    const base = n.vBC || n.vServ;
+    const code = n.tpRetPC;
+    let csrf = code === '1' ? r2(n.vPis + n.vCofins + n.vRetCSLL) : n.vRetCSLL;
+    const issRet = n.tpRetISS === '2' ? n.vISS : 0;
+    let semDetalhe = false;
+    if (!csrf && !n.irrf && !n.inss && n.vTotalRet > 0 && !near(n.vTotalRet, issRet)) semDetalhe = true;
+    n.csrf = csrf;
+    n.temRet = csrf > 0 || n.irrf > 0 || n.inss > 0 || semDetalhe;
+    n.codTxt = code ? (COD[code] ? code + ' – ' + COD[code][0] : code) : '';
+    n.regTxt = REG[n.regime] || (n.regime ? 'Código ' + n.regime : '—');
+    const al = [];
+    if (n.cStat && n.cStat !== '100' && (csrf > 0 || n.irrf > 0 || n.inss > 0)) al.push('Situação da nota (cStat ' + n.cStat + ') diferente do padrão (100) — conferir no portal se a nota segue válida');
+    if (semDetalhe) al.push('Nota tem ' + brl(n.vTotalRet) + ' de retenções sem detalhamento por tributo');
+    if ((n.regime === '2' || n.regime === '3') && (csrf > 0 || n.irrf > 0))
+      al.push('Prestador ' + n.regTxt + ': em regra não sofre retenção de PIS/COFINS/CSLL nem de IRRF');
+    if (csrf > 0) {
+      let rate = COD[code] ? COD[code][1] : null;
+      if (code === '1') rate = n.vRetCSLL > 0 ? 4.65 : 3.65;
+      if (rate) {
+        // regra da NT 007: cada tributo arredondado separadamente (tolerância de R$ 0,01 por tributo)
+        const partes = { 4.65: [0.65, 3, 1], 3.65: [0.65, 3], 4: [3, 1], 1: [1], 1.65: [0.65, 1] }[rate] || [rate];
+        const esp = r2(partes.reduce((t, a) => t + r2(base * a / 100), 0));
+        n.csrfEsp = esp;
+        if (!near(csrf, esp)) al.push('PIS/COFINS/CSLL retido ' + brl(csrf) + ' difere do esperado ' + brl(esp) + ' (' + String(rate).replace('.', ',') + '% de ' + brl(base) + ')');
+        if (rate === 4.65) { n.pis = r2(base * 0.0065); n.cofins = r2(base * 0.03); n.csll = r2(base * 0.01); }
+      } else al.push('Código de retenção ' + (code || 'vazio') + ' — conferir quais contribuições foram retidas');
+      if (csrf <= 10) al.push('PIS/COFINS/CSLL retido de até R$ 10,00 — normalmente fica dispensado');
+    }
+    if (n.irrf > 0) {
+      const e15 = r2(base * 0.015), e1 = r2(base * 0.01);
+      n.irrfAliq = near(n.irrf, e15) ? '1,5%' : near(n.irrf, e1) ? '1%' : '';
+      if (!n.irrfAliq) al.push('IRRF ' + brl(n.irrf) + ' não bate com 1,5% (' + brl(e15) + ') nem 1% (' + brl(e1) + ')');
+      if (n.irrf <= 10) al.push('IRRF de até R$ 10,00 — normalmente fica dispensado');
+    }
+    if (n.inss > 0) {
+      const e11 = r2(n.vServ * 0.11), e35 = r2(n.vServ * 0.035);
+      n.inssAliq = near(n.inss, e11) ? '11%' : near(n.inss, e35) ? '3,5%' : '';
+      if (!n.inssAliq) al.push('INSS ' + brl(n.inss) + ' difere de 11% (' + brl(e11) + ') — pode haver dedução de material/equipamento');
+    }
+    if (n.temRet && n.temTotalRet) {
+      const soma = r2(csrf + n.irrf + n.inss + issRet);
+      if (!semDetalhe && !near(soma, n.vTotalRet)) al.push('Total de retenções da nota (' + brl(n.vTotalRet) + ') não fecha com a soma dos tributos (' + brl(soma) + ')');
+    }
+    n.alertas = al;
+    n.status = al.length ? 'Verificar' : 'OK';
+    // tomada sem retenção que talvez devesse ter
+    n.conferir = '';
+    if (!n.temRet && n.regime === '1') {
+      if (base * 0.0465 > 10 || base * 0.015 > 10)
+        n.conferir = 'Prestador não optante do Simples e valor acima do limite de dispensa (' + brl(r2(base * 0.0465)) + ' de PIS/COFINS/CSLL) — confirmar se o serviço está sujeito à retenção';
+    }
+    return n;
+  }
+
+  // Agrupa por cliente (pasta) e separa as notas tomadas
+  function grupoDe(path) {
+    const p = path.replace(/\\/g, '/');
+    const i = p.search(/\/notas\/(emitidas|recebidas)\//i);
+    if (i > 0) return p.slice(0, i);
+    const d = p.lastIndexOf('/');
+    return d > 0 ? p.slice(0, d) : '(sem pasta)';
+  }
+  function nomeCliente(g) {
+    const last = g.split('/').filter(Boolean).pop() || g;
+    return last.replace(/_[0-9a-f]{20,}$/i, '').replace(/_/g, ' ').toUpperCase();
+  }
+  function classificar(notas) {
+    const grupos = {};
+    for (const n of notas) { n.grupo = grupoDe(n.path); (grupos[n.grupo] = grupos[n.grupo] || []).push(n); }
+    for (const g in grupos) {
+      const lista = grupos[g];
+      const cont = {};
+      for (const n of lista) new Set([n.emitDoc, n.tomaDoc].filter(Boolean)).forEach(c => cont[c] = (cont[c] || 0) + 1);
+      const todos = Object.keys(cont).filter(c => cont[c] === lista.length);
+      const cliente = todos.length === 1 ? todos[0] : '';
+      for (const n of lista) {
+        const p = n.path.toLowerCase();
+        n.clienteDoc = cliente || n.tomaDoc;
+        n.cliente = g === '(sem pasta)' ? '' : nomeCliente(g);
+        if (/\/recebidas\//.test(p)) n.tomada = true;
+        else if (/\/emitidas\//.test(p)) n.tomada = false;
+        else if (cliente) n.tomada = n.tomaDoc === cliente && n.emitDoc !== cliente;
+        else n.tomada = true;
+        if (!n.cliente) n.cliente = n.tomada ? n.tomador : n.prestador;
+        if (n.tomada) avaliar(n);
+      }
+    }
+    return notas;
+  }
+  return { parse, classificar, brl, r2 };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const brl = n => n ? Core.brl(n) : '—';
+const dt = d => d ? d.split('-').reverse().join('/') : '';
+let notas = [], erros = [], dl = null;
+setTimeout(() => { pegarDl(); }, 0);
+
+async function lerZip(buf, prefixo) {
+  const z = await JSZip.loadAsync(buf);
+  for (const nome of Object.keys(z.files)) {
+    const e = z.files[nome];
+    if (e.dir) continue;
+    const low = nome.toLowerCase();
+    if (low.endsWith('.xml')) add(await e.async('string'), prefixo + nome);
+    else if (low.endsWith('.zip')) await lerZip(await e.async('arraybuffer'), prefixo + nome.replace(/\.zip$/i, '') + '/');
+  }
+}
+function add(texto, path) {
+  const n = Core.parse(texto, path);
+  if (n.erro) erros.push(n); else { n.xml = texto; notas.push(n); }
+}
+async function carregar(files) {
+  notas = []; erros = [];
+  $('msg').textContent = 'Lendo arquivos…';
+  $('ptr').style.left = '10%';
+  try {
+    let i = 0;
+    for (const f of files) {
+      const low = f.name.toLowerCase();
+      if (low.endsWith('.zip')) await lerZip(await f.arrayBuffer(), '');
+      else if (low.endsWith('.xml')) add(await f.text(), f.webkitRelativePath || f.name);
+      $('ptr').style.left = (10 + 85 * (++i) / files.length) + '%';
+    }
+    Core.classificar(notas);
+    render();
+    const r = notas.filter(n => n.tomada && n.temRet).length;
+    $('msg').textContent = r ? `Pronto: ${r} nota(s) com retenção separada(s).` : 'Pronto: nenhuma nota tomada com retenção neste lote.';
+  } catch (e) {
+    $('msg').textContent = 'Não consegui ler o arquivo: ' + (e.message || e);
+  }
+}
+
+function tabela(cols, rows, vazio) {
+  if (!rows.length) return `<div class="empty">${esc(vazio)}</div>`;
+  return `<table><thead><tr>${cols.map(c => `<th${c[2] ? ' style="text-align:right"' : ''}>${esc(c[0])}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr>${cols.map(c => c[1](r)).join('')}</tr>`).join('')}</tbody></table>`;
+}
+const td = v => `<td>${esc(v)}</td>`, tn = v => `<td class="n">${esc(v)}</td>`;
+
+function render() {
+  const tom = notas.filter(n => n.tomada);
+  const ret = tom.filter(n => n.temRet).sort((a, b) => a.cliente.localeCompare(b.cliente) || a.compet.localeCompare(b.compet));
+  const conf = tom.filter(n => n.conferir);
+  $('k1').textContent = notas.length + erros.length;
+  $('k2').textContent = tom.length;
+  $('k3').textContent = ret.length;
+  $('k4').textContent = ret.filter(n => n.status !== 'OK').length + conf.length;
+  $('tRet').innerHTML = tabela([
+    ['Cliente', n => td(n.cliente)],
+    ['Nº nota', n => td(n.numero)],
+    ['Prestador', n => `<td>${esc(n.prestador)}<br><small>${esc(n.emitDoc)} · ${esc(n.regTxt)}</small></td>`],
+    ['Competência', n => td(dt(n.compet))],
+    ['Valor', n => tn(brl(n.vServ)), 1],
+    ['PIS/COFINS/CSLL', n => `<td class="n">${esc(brl(n.csrf))}${n.pis ? `<br><small>${esc(brl(n.pis))} · ${esc(brl(n.cofins))} · ${esc(brl(n.csll))}</small>` : ''}</td>`, 1],
+    ['IRRF', n => tn(brl(n.irrf)), 1],
+    ['INSS', n => tn(brl(n.inss)), 1],
+    ['Situação', n => `<td><span class="st ${n.status === 'OK' ? 'ok' : 'v'}">${esc(n.status)}</span>${n.alertas.length ? '<ul>' + n.alertas.map(a => `<li>${esc(a)}</li>`).join('') + '</ul>' : ''}</td>`]
+  ], ret, 'Nenhuma nota tomada com retenção federal neste lote.');
+  $('tConf').innerHTML = tabela([
+    ['Cliente', n => td(n.cliente)], ['Nº nota', n => td(n.numero)], ['Prestador', n => td(n.prestador)],
+    ['Serviço', n => td(n.servico)], ['Valor', n => tn(brl(n.vServ)), 1], ['Motivo', n => td(n.conferir)]
+  ], conf, 'Nada para conferir.');
+  $('bErr').hidden = !erros.length;
+  $('tErr').innerHTML = tabela([['Arquivo', n => td(n.path)], ['Motivo', n => td(n.erro)]], erros, '');
+  $('bZip').disabled = !ret.length;
+  $('bDir').disabled = !ret.length;
+  $('res').hidden = false;
+}
+
+function linhas(lista) {
+  return lista.map(n => ({
+    'Cliente': n.cliente, 'CNPJ cliente': n.clienteDoc, 'Nº NFS-e': n.numero, 'Chave de acesso': n.chave,
+    'Competência': dt(n.compet), 'Prestador': n.prestador, 'CNPJ/CPF prestador': n.emitDoc, 'Regime prestador': n.regTxt,
+    'Cód. serviço': n.cTrib, 'Serviço': n.servico, 'Valor do serviço': n.vServ,
+    'Tipo de retenção PIS/COFINS/CSLL': n.codTxt, 'PIS/COFINS/CSLL retido': n.csrf || 0,
+    'PIS (0,65%)': n.pis || '', 'COFINS (3%)': n.cofins || '', 'CSLL (1%)': n.csll || '',
+    'IRRF retido': n.irrf || 0, 'INSS retido': n.inss || 0, 'ISS retido': n.tpRetISS === '2' ? n.vISS : 0,
+    'Total retenções (nota)': n.vTotalRet, 'Valor líquido': n.vLiq,
+    'Situação': n.status || '', 'Alertas': (n.alertas || []).join(' | '), 'Arquivo': n.path
+  }));
+}
+async function pegarDl() {
+  if (dl) return dl;
+  try { if (window.claude?.use) dl = await window.claude.use('downloads'); } catch (e) {}
+  return dl;
+}
+async function salvar(filename, data, btn) {
+  const m = $('dlmsg'); m.hidden = false; m.textContent = 'Preparando download…';
+  btn.disabled = true;
+  try {
+    if (window.claude?.use) {
+      // dentro do claude.ai: só pelo download oficial (o navegador bloqueia outros caminhos aqui)
+      const d = await pegarDl();
+      if (!d) { m.textContent = 'O claude.ai não liberou o download nesta visualização. Use o arquivo filtro-retencoes.html direto no navegador.'; return; }
+      try { await d.save({ filename, data }); m.textContent = 'Arquivo salvo: ' + filename; }
+      catch (e) {
+        const c = e?.code || e?.message || 'erro';
+        m.textContent = c === 'declined' ? 'Download cancelado.'
+          : c === 'rate_limited' ? 'Já existe um download aguardando confirmação. Tente de novo em instantes.'
+          : 'O claude.ai não permitiu o download (' + c + '). Use o arquivo filtro-retencoes.html direto no navegador.';
+      }
+      return;
+    }
+    // arquivo aberto direto no navegador: download normal
+    const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    m.textContent = 'Arquivo baixado: ' + filename;
+  } catch (e) {
+    m.textContent = 'Não foi possível gerar o arquivo: ' + (e?.message || e);
+  } finally { btn.disabled = false; }
+}
+const comp = () => { const c = notas.find(n => n.compet)?.compet || ''; return c ? c.slice(0, 7) : 'lote'; };
+const pasta = s => s.replace(/[\\/:*?"<>|]/g, '').trim() || 'cliente';
+
+$('bZip').addEventListener('click', async e => {
+  const btn = e.currentTarget, z = new JSZip();
+  try {
+    for (const n of notas.filter(n => n.tomada && n.temRet)) z.file(pasta(n.cliente) + '/' + n.path.split('/').pop(), n.xml);
+    await salvar(`retencoes_${comp()}.zip`, await z.generateAsync({ type: 'blob' }), btn);
+  } catch (err) { $('dlmsg').hidden = false; $('dlmsg').textContent = 'Não foi possível montar o .zip: ' + (err?.message || err); }
+});
+function montarXlsx() {
+  const tom = notas.filter(n => n.tomada), wb = XLSX.utils.book_new();
+  const add = (nome, l) => { const ws = XLSX.utils.json_to_sheet(linhas(l)); ws['!cols'] = Object.keys(linhas(l)[0] || {Cliente:1}).map(() => ({ wch: 18 })); XLSX.utils.book_append_sheet(wb, ws, nome); };
+  add('Com retenção', tom.filter(n => n.temRet));
+  add('Para conferir', tom.filter(n => n.conferir).map(n => ({ ...n, status: 'Conferir', alertas: [n.conferir] })));
+  add('Todas as tomadas', tom);
+  return new Blob([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })]);
+}
+$('bXls').addEventListener('click', e => {
+  const btn = e.currentTarget;
+  try {
+  salvar(`conferencia_retencoes_${comp()}.xlsx`, montarXlsx(), btn);
+  } catch (err) { $('dlmsg').hidden = false; $('dlmsg').textContent = 'Não foi possível montar a planilha: ' + (err?.message || err); }
+});
+// ---- Salvar na pasta (Chrome/Edge, arquivo aberto direto no navegador)
+const podePasta = typeof window.showDirectoryPicker === 'function' && !window.claude?.use;
+let pastaRaiz = null;
+const idb = (modo, fn) => new Promise((ok, erro) => {
+  try {
+    const r = indexedDB.open('filtro-retencoes', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('cfg');
+    r.onsuccess = () => { try { const t = r.result.transaction('cfg', modo); const q = fn(t.objectStore('cfg')); t.oncomplete = () => ok(q && q.result); t.onerror = () => erro(t.error); } catch (e) { erro(e); } };
+    r.onerror = () => erro(r.error);
+  } catch (e) { erro(e); }
+});
+const lerPastaSalva = async () => { try { return await idb('readonly', st => st.get('pasta')); } catch (e) { return null; } };
+const gravarPasta = async h => { try { await idb('readwrite', st => st.put(h, 'pasta')); } catch (e) {} };
+function mostrarPasta() { $('dirinfo').hidden = !pastaRaiz; if (pastaRaiz) $('dirnome').textContent = pastaRaiz.name; }
+async function escolherPasta() {
+  pastaRaiz = await window.showDirectoryPicker({ id: 'retencoes', mode: 'readwrite' });
+  await gravarPasta(pastaRaiz); mostrarPasta();
+}
+async function permitida(h) {
+  const o = { mode: 'readwrite' };
+  if (!h.queryPermission) return true;
+  if (await h.queryPermission(o) === 'granted') return true;
+  return await h.requestPermission(o) === 'granted';
+}
+async function gravar(dir, nome, conteudo) {
+  const f = await dir.getFileHandle(nome, { create: true });
+  const w = await f.createWritable(); await w.write(conteudo); await w.close();
+}
+if (podePasta) {
+  $('bDir').hidden = false;
+  lerPastaSalva().then(h => { if (h) { pastaRaiz = h; mostrarPasta(); } });
+  $('dirtroca').addEventListener('click', async e => { e.preventDefault(); try { await escolherPasta(); } catch (err) {} });
+  $('bDir').addEventListener('click', async e => {
+    const btn = e.currentTarget, m = $('dlmsg'); m.hidden = false; btn.disabled = true;
+    try {
+      if (!pastaRaiz || !(await permitida(pastaRaiz))) await escolherPasta();
+      const ret = notas.filter(n => n.tomada && n.temRet);
+      const comps = new Set();
+      for (const n of ret) {
+        const c = (n.compet || '').slice(0, 7) || 'sem-competencia';
+        comps.add(c);
+        const dc = await pastaRaiz.getDirectoryHandle(c, { create: true });
+        const dcl = await dc.getDirectoryHandle(pasta(n.cliente), { create: true });
+        await gravar(dcl, n.path.split('/').pop(), n.xml);
+      }
+      const cp = comps.size === 1 ? [...comps][0] : comp();
+      const dp = await pastaRaiz.getDirectoryHandle(cp, { create: true });
+      await gravar(dp, `conferencia_retencoes_${cp}.xlsx`, montarXlsx());
+      m.textContent = `${ret.length} XML(s) salvo(s) em ${pastaRaiz.name}/${[...comps].join(', ')}/ (separados por cliente), junto com a planilha de conferência.`;
+    } catch (err) {
+      m.textContent = err?.name === 'AbortError' ? 'Nenhuma pasta escolhida.' : 'Não foi possível salvar na pasta: ' + (err?.message || err);
+    } finally { btn.disabled = false; }
+  });
+}
+$('bClr').addEventListener('click', () => { notas = []; erros = []; $('res').hidden = true; $('msg').textContent = ''; $('ptr').style.left = '0'; $('inp').value = ''; });
+$('inp').addEventListener('change', e => e.target.files.length && carregar([...e.target.files]));
+const d = $('drop');
+['dragenter', 'dragover'].forEach(t => d.addEventListener(t, e => { e.preventDefault(); d.classList.add('on'); }));
+['dragleave', 'drop'].forEach(t => d.addEventListener(t, () => d.classList.remove('on')));
+d.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) carregar([...e.dataTransfer.files]); });
+}
+</script>
+</body>
+</html>
